@@ -10,6 +10,7 @@ on:
       - "vscode-extension/**"
       - ".github/workflows/**"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "src/**"
       - "Cargo.toml"
@@ -19,6 +20,7 @@ on:
 
 jobs:
   check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +37,7 @@ jobs:
         run: cargo build --release
 
   vscode-extension:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     defaults:
       run:
