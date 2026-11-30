@@ -1,0 +1,7 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords as they are.
+  Project context, stack and rules: openspec/project.md.

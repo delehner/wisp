@@ -1,0 +1,98 @@
+# Template do workflow de OpenSpec para os repositórios de aplicação (ADR 0015 do
+# handbook). Copie para .github/workflows/openspec.yml e ajuste só a lista de
+# `paths:` (marcada com TODO) para o código, os lockfiles e a configuração da
+# stack do repositório. Não mude o resto sem mudar este template.
+#
+# O que faz, em PR (só depois do ready for review):
+# 1. `openspec validate --all --strict` (CLI fixada abaixo): specs e changes válidas.
+# 2. Se o PR mexe em código (não só documentação) e não traz arquivo em
+#    openspec/changes/ ou openspec/specs/, exige no corpo do PR uma linha
+#    `Spec: <capacidade>/<requisito>` (bug ou refatoração sem mudança de
+#    comportamento). Mesma regra do hook global/hooks/openspec.sh do workspace.
+name: OpenSpec
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    paths:
+      # Código da stack do wisp: CLI em Rust, extensão do VS Code e os assets
+      # que a CLI distribui (prompts, skills, templates, schema, Dev Container).
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'vscode-extension/**'
+      - 'agents/**'
+      - 'skills/**'
+      - 'templates/**'
+      - 'schemas/**'
+      - 'scripts/**'
+      - '.devcontainer/**'
+      # Fixos: specs, changes e este arquivo.
+      - 'openspec/**'
+      - '.github/workflows/openspec.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openspec-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  openspec:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate specs and changes
+        run: |
+          if ! ls openspec/specs/*/spec.md >/dev/null 2>&1; then
+            echo "::error::Repositório de aplicação sem specs em openspec/specs/<capacidade>/spec.md (ADR 0015)."
+            exit 1
+          fi
+          npx --yes @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive
+
+      - name: Code change needs an OpenSpec change or a Spec line
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          files="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")"
+          is_doc() {
+            case "$1" in
+              *.md | *.mdx | *.markdown | *.rst | *.adoc | *.txt) return 0 ;;
+              docs/* | doc/* | openspec/* | .claude/* | .ai/*) return 0 ;;
+              LICENSE* | COPYING* | NOTICE* | .gitignore | .gitattributes | .editorconfig) return 0 ;;
+              .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE* | .github/CODEOWNERS) return 0 ;;
+            esac
+            return 1
+          }
+          code=""
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if ! is_doc "$f"; then code="$f"; break; fi
+          done <<< "$files"
+          if [ -z "$code" ]; then
+            echo "Só documentação: nada a checar."
+            exit 0
+          fi
+          if printf '%s\n' "$files" | grep -Eq '^openspec/(changes|specs)/'; then
+            echo "O PR traz change ou spec do OpenSpec."
+            exit 0
+          fi
+          if printf '%s\n' "$PR_BODY" | tr -d '\r' | grep -Eq '^[[:space:]]*Spec:[[:space:]]*[^[:space:]]'; then
+            echo "O PR cita o requisito da spec: $(printf '%s\n' "$PR_BODY" | tr -d '\r' | grep -Em1 '^[[:space:]]*Spec:')"
+            exit 0
+          fi
+          echo "::error::O PR mexe em código ($code, entre outros) sem change em openspec/changes/ nem linha 'Spec: <capacidade>/<requisito>' no corpo. Mudança de comportamento: crie a change do OpenSpec. Bug ou refatoração: cite o requisito que o código preserva ou restaura."
+          exit 1
