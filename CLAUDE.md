@@ -41,6 +41,18 @@ wisp update                                      # Self-update to latest version
 
 ---
 
+# OpenSpec
+
+The behavior of this repository is specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec) in `openspec/` (Denilson's rule: every application repository has OpenSpec; ADR 0015 of the personal handbook). Artifacts are in English (`openspec/config.yaml`); the capability map is in `openspec/project.md`; the CLI is pinned: `npx -y @fission-ai/openspec@2.2.0`.
+
+1. Before any task, read `openspec/project.md` and the relevant specs in `openspec/specs/`.
+2. Behavior change only through an OpenSpec change approved by Denilson before implementation (`/opsx:propose` → approval → `/opsx:apply` → `/opsx:archive`); a change he explicitly requested counts as approved (ADR 0008).
+3. Bug fix or refactor without behavior change: no change needed, but the commit and the PR body carry a line `Spec: <capability>/<requirement>` citing the requirement it preserves or restores.
+4. Spec and implementation diverge: the spec wins. When unsure whether something is a behavior change, treat it as one and ask. The `Uncertainties` section at the end of a spec lists known gaps between docs and code found during the bootstrap; resolving one that changes behavior needs a change.
+5. `npx -y @fission-ai/openspec@2.2.0 validate --all --strict` must pass; the `OpenSpec` workflow (`.github/workflows/openspec.yml`, from the handbook template) runs it on PRs and enforces rule 3.
+
+---
+
 # Architecture
 
 ## Directory Structure
